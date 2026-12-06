@@ -15,7 +15,7 @@ void main() {
 }
 
 const Color appPurple = Color(0xFF6C3CE1);
-const String backendUrl = 'http://10.150.101.58:3000/check';
+const String backendUrl = 'http://10.93.126.58:3000/check';
 const String authTokenKey = 'scamsathi_auth_token';
 
 // ---------------- APP ----------------

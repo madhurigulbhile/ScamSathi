@@ -1,4 +1,4 @@
-# scam_sathi
+# ScamSathi
 
 A new Flutter project.
 

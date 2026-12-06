@@ -29,10 +29,10 @@ class _ScamMessageCheckerScreenState
   String _selectedPlatform = 'WhatsApp';
 
   static const String _aiApiUrl =
-      'http://10.150.101.58:3000/api/scam-messages/analyze-message';
+      'http://10.93.126.58:3000/api/scam-messages/analyze-message';
 
   static const String _linkApiUrl =
-      'http://10.150.101.58:3000/api/message-links/check-message-links';
+      'http://10.93.126.58:3000/api/message-links/check-message-links';
 
   // ---------------- API REQUEST ----------------
 

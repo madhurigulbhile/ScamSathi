@@ -1,6 +1,6 @@
 {
-    "name": "scam_sathi",
-    "short_name": "scam_sathi",
+    "name": "ScamSathi",
+    "short_name": "ScamSathi",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

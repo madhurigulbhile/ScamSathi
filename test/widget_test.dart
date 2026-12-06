@@ -1,6 +1,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scam_sathi/main.dart';
+import 'package:ScamSathi/main.dart';
 
 void main() {
   testWidgets('ScamSathi app opens successfully',
