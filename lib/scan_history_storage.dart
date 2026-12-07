@@ -1,8 +1,8 @@
-
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
-const String scanHistoryKey = 'scamsathi_scan_history';
+const String scanHistoryKey = 'scam_sathi_scan_history';
 
 class ScanRecord {
   final String url;
@@ -26,15 +26,15 @@ class ScanRecord {
   });
 
   Map<String, dynamic> toJson() => {
-    'url': url,
-    'status': status,
-    'message': message,
-    'timestamp': timestamp.toIso8601String(),
-    'type': type,
-    'scannedMessage': scannedMessage,
-    'score': score,
-    'links': links,
-  };
+        'url': url,
+        'status': status,
+        'message': message,
+        'timestamp': timestamp.toIso8601String(),
+        'type': type,
+        'scannedMessage': scannedMessage,
+        'score': score,
+        'links': links,
+      };
 
   factory ScanRecord.fromJson(Map<String, dynamic> json) {
     return ScanRecord(
@@ -42,13 +42,12 @@ class ScanRecord {
       status: json['status'] as String? ?? 'error',
       message: json['message'] as String? ?? 'No message available',
       timestamp: DateTime.tryParse(
-        json['timestamp'] as String? ?? '',
-      ) ?? DateTime.now(),
+            json['timestamp'] as String? ?? '',
+          ) ??
+          DateTime.now(),
       type: json['type'] as String? ?? 'link',
       scannedMessage: json['scannedMessage'] as String?,
-      score: json['score'] is num
-          ? (json['score'] as num).toInt()
-          : null,
+      score: json['score'] is num ? (json['score'] as num).toInt() : null,
       links: (json['links'] as List<dynamic>?)
               ?.whereType<String>()
               .toList() ??

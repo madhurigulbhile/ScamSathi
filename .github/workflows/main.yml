@@ -1,5 +1,5 @@
 
-name: ScamSathi CI Pipeline
+name: scam_sathi CI Pipeline
 
 on:
   push:

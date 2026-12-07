@@ -4,8 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AuthService {
-  static const String baseUrl = 'http://10.93.126.58:3000/api/auth';
-  static const String _tokenKey = 'scamsathi_auth_token';
+  static const String baseUrl = 'http://localhost:3000/api/auth';
+  static const String _tokenKey = 'scam_sathi_auth_token';
 
   static Future<Map<String, dynamic>> login({
     required String email,

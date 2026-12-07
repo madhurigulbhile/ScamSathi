@@ -129,7 +129,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Join ScamSathi',
+                    'Join scam_sathi',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 28,

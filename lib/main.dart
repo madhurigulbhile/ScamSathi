@@ -1,6 +1,7 @@
 
 import 'dart:convert';
-
+import 'package:scam_sathi/scam_message_checker_screen.dart';
+import 'package:scam_sathi/scan_history_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,22 +12,22 @@ import 'scan_history_storage.dart';
 import 'scam_message_checker_screen.dart';
 
 void main() {
-  runApp(const ScamSathiApp());
+  runApp(const scam_sathiApp());
 }
 
 const Color appPurple = Color(0xFF6C3CE1);
-const String backendUrl = 'http://10.93.126.58:3000/check';
-const String authTokenKey = 'scamsathi_auth_token';
+const String backendUrl = 'http://localhost:3000/check';
+const String authTokenKey = 'scam_sathi_auth_token';
 
 // ---------------- APP ----------------
 
-class ScamSathiApp extends StatelessWidget {
-  const ScamSathiApp({super.key});
+class scam_sathiApp extends StatelessWidget {
+  const scam_sathiApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ScamSathi',
+      title: 'scam_sathi',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: appPurple),
@@ -97,7 +98,7 @@ class HomeScreen extends StatelessWidget {
         return AlertDialog(
           title: const Text('Logout'),
           content: const Text(
-            'Are you sure you want to logout from ScamSathi?',
+            'Are you sure you want to logout from scam_sathi?',
           ),
           actions: [
             TextButton(
@@ -150,7 +151,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'ScamSathi',
+          'scam_sathi',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -213,7 +214,7 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 25),
           const Text(
-            'Explore ScamSathi',
+            'Explore scam_sathi',
             style: TextStyle(
               fontSize: 21,
               fontWeight: FontWeight.bold,

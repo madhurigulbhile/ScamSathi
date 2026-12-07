@@ -1,0 +1,6 @@
+[33m5da21b2[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Add step to create placeholder environment file
+[33m64092fe[m Refactor docker-compose to define backend service
+[33mefb91a4[m Integrate CI pipeline into docker-compose.yml
+[33mac8d112[m Create main.yml
+[33mb6cbbc8[m Add Docker setup and fix AI scam analysis
+[33m5ffd359[m Initial scam_sathi project commit

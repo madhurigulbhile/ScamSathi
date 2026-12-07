@@ -35,7 +35,7 @@ router.post("/analyze-message", async (req, res) => {
 
     // 2. Prepare AI prompt
     const prompt = `
-You are ScamSathi, an AI assistant that analyzes potentially fraudulent
+You are scam_sathi, an AI assistant that analyzes potentially fraudulent
 messages for user safety.
 
 Analyze the following message for possible scams.

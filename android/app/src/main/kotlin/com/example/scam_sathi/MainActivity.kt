@@ -1,4 +1,4 @@
-package com.example.ScamSathi
+package com.example.scam_sathi
 
 import io.flutter.embedding.android.FlutterActivity
 

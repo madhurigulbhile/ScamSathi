@@ -5,7 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 mongoose
-  .connect(process.env.MONGODB_URI)
+  .connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
   .then(() => console.log("MongoDB connected successfully!"))
  
  .catch((error) => {
@@ -23,7 +23,12 @@ app.use("/api/scam-messages", require("./routes/scamMessage"));
 app.use("/api/message-links", require("./routes/messageLinks"));
 
 app.get("/", (req, res) => {
-  res.json({ message: "ScamSathi backend is running!" });
+  res.json({ message: "scam_sathi backend is running!" });
+});
+
+app.get("/health", (req, res) => {
+  const states = ["disconnected", "connected", "connecting", "disconnecting"];
+  res.json({ database: states[mongoose.connection.readyState] });
 });
 
 app.post("/check", async (req, res) => {
@@ -116,5 +121,5 @@ app.post("/check", async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`ScamSathi backend running at http://localhost:${PORT}`);
+  console.log(`scam_sathi backend running at http://localhost:${PORT}`);
 });

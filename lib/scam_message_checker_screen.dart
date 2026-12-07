@@ -1,8 +1,9 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:scam_sathi/models/risk_result.dart';
+import 'package:scam_sathi/services/scam_rule_engine.dart';
 
 import 'scan_history_storage.dart';
 
@@ -26,13 +27,16 @@ class _ScamMessageCheckerScreenState
   Map<String, dynamic>? _result;
   Map<String, dynamic>? _linkResult;
 
+  RiskResult? _ruleResult;
+  final ScamRuleEngine _ruleEngine = const ScamRuleEngine();
+
   String _selectedPlatform = 'WhatsApp';
 
   static const String _aiApiUrl =
-      'http://10.93.126.58:3000/api/scam-messages/analyze-message';
+      'http://localhost:3000/api/scam-messages/analyze-message';
 
   static const String _linkApiUrl =
-      'http://10.93.126.58:3000/api/message-links/check-message-links';
+      'http://localhost:3000/api/message-links/check-message-links';
 
   // ---------------- API REQUEST ----------------
 
@@ -96,6 +100,7 @@ class _ScamMessageCheckerScreenState
         _linkError = null;
         _result = null;
         _linkResult = null;
+        _ruleResult = null;
       });
       return;
     }
@@ -106,6 +111,7 @@ class _ScamMessageCheckerScreenState
         _linkError = null;
         _result = null;
         _linkResult = null;
+        _ruleResult = null;
       });
       return;
     }
@@ -116,6 +122,7 @@ class _ScamMessageCheckerScreenState
       _linkError = null;
       _result = null;
       _linkResult = null;
+      _ruleResult = _ruleEngine.analyze(message);
     });
 
     try {
@@ -330,6 +337,131 @@ class _ScamMessageCheckerScreenState
           ),
         );
       }),
+    );
+  }
+
+  // ---------------- RULE CHECK RESULT ----------------
+
+  Color _ruleColor(RiskLevel level) => switch (level) {
+        RiskLevel.high => Colors.red,
+        RiskLevel.medium => Colors.orange.shade800,
+        RiskLevel.low => Colors.green.shade700,
+      };
+
+  String _ruleLabel(RiskLevel level) => switch (level) {
+        RiskLevel.high => 'High',
+        RiskLevel.medium => 'Medium',
+        RiskLevel.low => 'Low',
+      };
+
+  Widget _buildRuleResult() {
+    final rule = _ruleResult!;
+    final bool noSignals = rule.signals.isEmpty;
+    final Color color = noSignals ? Colors.blueGrey : _ruleColor(rule.level);
+
+    final IconData icon = noSignals
+        ? Icons.info_outline
+        : rule.level == RiskLevel.high
+            ? Icons.gpp_bad
+            : rule.level == RiskLevel.medium
+                ? Icons.warning_amber_rounded
+                : Icons.info_outline;
+
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionTitle('Instant Rule Check', Icons.rule),
+            const SizedBox(height: 6),
+            const Text(
+              'Runs on your device using known scam patterns.',
+              style: TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(icon, size: 38, color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    noSignals
+                        ? 'No known scam signals found'
+                        : '${_ruleLabel(rule.level)} risk',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Rule Score',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  '${rule.score}/100',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: rule.score / 100,
+              minHeight: 9,
+              borderRadius: BorderRadius.circular(8),
+              color: color,
+              backgroundColor: Colors.grey.shade200,
+            ),
+            if (!noSignals) ...[
+              const SizedBox(height: 20),
+              _sectionTitle(
+                'Why this was flagged',
+                Icons.warning_amber_rounded,
+              ),
+              ...rule.signals.map(
+                (s) => Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.explanation,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            const Divider(),
+            const Text(
+              'This check only looks for known patterns. Scammers change '
+              'their wording, so "no signals found" does not mean a '
+              'message is safe.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -788,6 +920,10 @@ class _ScamMessageCheckerScreenState
                 ),
               ),
             ),
+          ],
+          if (_ruleResult != null) ...[
+            const SizedBox(height: 22),
+            _buildRuleResult(),
           ],
           if (_result != null) ...[
             const SizedBox(height: 22),
