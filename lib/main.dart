@@ -1,33 +1,33 @@
-
 import 'dart:convert';
-import 'package:scam_sathi/scam_message_checker_screen.dart';
-import 'package:scam_sathi/scan_history_storage.dart';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_service.dart';
+import 'config.dart';
+import 'emergency_help_screen.dart';
 import 'login_screen.dart';
-import 'scan_history_storage.dart';
 import 'scam_message_checker_screen.dart';
+import 'scan_history_storage.dart';
 
 void main() {
-  runApp(const scam_sathiApp());
+  runApp(const ScamSathiApp());
 }
 
 const Color appPurple = Color(0xFF6C3CE1);
-const String backendUrl = 'http://localhost:3000/check';
+const String backendUrl = '$apiBase/check';
 const String authTokenKey = 'scam_sathi_auth_token';
 
 // ---------------- APP ----------------
 
-class scam_sathiApp extends StatelessWidget {
-  const scam_sathiApp({super.key});
+class ScamSathiApp extends StatelessWidget {
+  const ScamSathiApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'scam_sathi',
+      title: 'ScamSathi',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: appPurple),
@@ -98,7 +98,7 @@ class HomeScreen extends StatelessWidget {
         return AlertDialog(
           title: const Text('Logout'),
           content: const Text(
-            'Are you sure you want to logout from scam_sathi?',
+            'Are you sure you want to logout from ScamSathi?',
           ),
           actions: [
             TextButton(
@@ -130,19 +130,15 @@ class HomeScreen extends StatelessWidget {
 
       // Clear previous screens and open Login.
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => const LoginScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
         (route) => false,
       );
     } catch (e) {
       if (!context.mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Logout failed: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Logout failed: $e')));
     }
   }
 
@@ -151,7 +147,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'scam_sathi',
+          'ScamSathi',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -161,9 +157,7 @@ class HomeScreen extends StatelessWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ScanHistoryScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const ScanHistoryScreen()),
               );
             },
           ),
@@ -186,11 +180,7 @@ class HomeScreen extends StatelessWidget {
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.shield_moon,
-                  color: Colors.white,
-                  size: 42,
-                ),
+                Icon(Icons.shield_moon, color: Colors.white, size: 42),
                 SizedBox(height: 12),
                 Text(
                   'Stay Safe. Stay Alert.',
@@ -204,23 +194,25 @@ class HomeScreen extends StatelessWidget {
                 Text(
                   'Your digital companion for detecting suspicious links '
                   'and learning about online scams.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                  ),
+                  style: TextStyle(color: Colors.white, fontSize: 15),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 25),
           const Text(
-            'Explore scam_sathi',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-            ),
+            'Explore ScamSathi',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 15),
+          _feature(
+            context,
+            Icons.emergency,
+            'Emergency Help',
+            'Been scammed? See what to do right now.',
+            Colors.red,
+            const EmergencyHelpScreen(),
+          ),
           _feature(
             context,
             Icons.link,
@@ -288,23 +280,14 @@ class HomeScreen extends StatelessWidget {
           backgroundColor: color.withValues(alpha: 0.12),
           child: Icon(icon, color: color),
         ),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Text(description),
         ),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
-          size: 16,
-        ),
+        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
         onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => page),
-          );
+          Navigator.push(context, MaterialPageRoute(builder: (_) => page));
         },
       ),
     );
@@ -382,7 +365,8 @@ class _LinkCheckerScreenState extends State<LinkCheckerScreen> {
           response.statusCode < 300 &&
           decoded is Map<String, dynamic>) {
         status = decoded['status']?.toString() ?? 'error';
-        message = decoded['message']?.toString() ??
+        message =
+            decoded['message']?.toString() ??
             'No additional details available.';
       } else {
         message = 'Scan service returned HTTP ${response.statusCode}.';
@@ -415,9 +399,9 @@ class _LinkCheckerScreenState extends State<LinkCheckerScreen> {
   }
 
   void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Color get resultColor {
@@ -449,19 +433,12 @@ class _LinkCheckerScreenState extends State<LinkCheckerScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Icon(
-            Icons.travel_explore,
-            size: 65,
-            color: appPurple,
-          ),
+          const Icon(Icons.travel_explore, size: 65, color: appPurple),
           const SizedBox(height: 12),
           const Text(
             'Check a suspicious link',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 20),
           TextField(
@@ -580,9 +557,9 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
   }
 
   void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> clearHistory() async {
@@ -592,9 +569,7 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Clear Scan History?'),
-        content: const Text(
-          'This will delete all locally saved scan records.',
-        ),
+        content: const Text('This will delete all locally saved scan records.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -647,185 +622,175 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : records.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.history, size: 70, color: Colors.grey.shade400),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No Scan History Yet',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Your saved scans will appear here.'),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const LinkCheckerScreen(),
+                        ),
+                      ).then((_) => loadHistory());
+                    },
+                    icon: const Icon(Icons.link),
+                    label: const Text('Check a URL'),
+                  ),
+                ],
+              ),
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
                     children: [
-                      Icon(
-                        Icons.history,
-                        size: 70,
-                        color: Colors.grey.shade400,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'No Scan History Yet',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          '${records.length} saved scan(s)',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text('Your saved scans will appear here.'),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LinkCheckerScreen(),
-                            ),
-                          ).then((_) => loadHistory());
-                        },
-                        icon: const Icon(Icons.link),
-                        label: const Text('Check a URL'),
+                      TextButton.icon(
+                        onPressed: clearHistory,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Clear All'),
                       ),
                     ],
                   ),
-                )
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${records.length} saved scan(s)',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: clearHistory,
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Clear All'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'A URL not listed in URLhaus is not necessarily safe.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: loadHistory,
-                        child: ListView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(12),
-                          itemCount: records.length,
-                          itemBuilder: (context, index) {
-                            final record = records[index];
-                            final isMessage = record.type == 'message';
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'A URL not listed in URLhaus is not necessarily safe.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: loadHistory,
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(12),
+                      itemCount: records.length,
+                      itemBuilder: (context, index) {
+                        final record = records[index];
+                        final isMessage = record.type == 'message';
 
-                            final color =
-                                record.status.toLowerCase() == 'high' ||
-                                        record.status == 'listed'
-                                    ? Colors.red
-                                    : record.status.toLowerCase() == 'medium' ||
-                                            record.status == 'not_found'
-                                        ? Colors.orange.shade800
-                                        : Colors.green.shade700;
+                        final color =
+                            record.status.toLowerCase() == 'high' ||
+                                record.status == 'listed'
+                            ? Colors.red
+                            : record.status.toLowerCase() == 'medium' ||
+                                  record.status == 'not_found'
+                            ? Colors.orange.shade800
+                            : Colors.green.shade700;
 
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          isMessage
-                                              ? Icons.message_outlined
-                                              : Icons.link,
-                                          color: color,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            isMessage
-                                                ? 'AI Message Scan'
-                                                : 'URL Scan',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 16,
-                                            ),
-                                          ),
-                                        ),
-                                        if (record.score != null)
-                                          Text(
-                                            '${record.score}/100',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: color,
-                                            ),
-                                          ),
-                                      ],
+                                    Icon(
+                                      isMessage
+                                          ? Icons.message_outlined
+                                          : Icons.link,
+                                      color: color,
                                     ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      record.status,
-                                      style: TextStyle(
-                                        color: color,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    if (isMessage &&
-                                        (record.scannedMessage ?? '').isNotEmpty)
-                                      Text(
-                                        'Scanned message: ${record.scannedMessage}',
-                                      ),
-                                    if (!isMessage && record.url.isNotEmpty)
-                                      SelectableText(
-                                        record.url,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        isMessage
+                                            ? 'AI Message Scan'
+                                            : 'URL Scan',
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
                                         ),
                                       ),
-                                    const SizedBox(height: 8),
-                                    Text(record.message),
-                                    if (record.links.isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      const Text(
-                                        'Detected links:',
+                                    ),
+                                    if (record.score != null)
+                                      Text(
+                                        '${record.score}/100',
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
+                                          color: color,
                                         ),
                                       ),
-                                      ...record.links.map(
-                                        (link) => SelectableText('• $link'),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      formatDate(record.timestamp),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.black54,
-                                      ),
-                                    ),
                                   ],
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  record.status,
+                                  style: TextStyle(
+                                    color: color,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (isMessage &&
+                                    (record.scannedMessage ?? '').isNotEmpty)
+                                  Text(
+                                    'Scanned message: ${record.scannedMessage}',
+                                  ),
+                                if (!isMessage && record.url.isNotEmpty)
+                                  SelectableText(
+                                    record.url,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                const SizedBox(height: 8),
+                                Text(record.message),
+                                if (record.links.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Detected links:',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  ...record.links.map(
+                                    (link) => SelectableText('• $link'),
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                Text(
+                                  formatDate(record.timestamp),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ],
+                  ),
                 ),
+              ],
+            ),
     );
   }
 }
@@ -997,7 +962,8 @@ const List<QuizQuestion> quizQuestions = [
     explanation: 'It adds another verification step.',
   ),
   QuizQuestion(
-    question: 'You suspect online financial fraud in India. What should you do?',
+    question:
+        'You suspect online financial fraud in India. What should you do?',
     options: [
       'Wait weeks',
       'Delete evidence',
@@ -1139,28 +1105,27 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                ...List.generate(
-                  quizQuestions[questionIndex].options.length,
-                  (index) {
-                    final question = quizQuestions[questionIndex];
-                    Color? tileColor;
+                ...List.generate(quizQuestions[questionIndex].options.length, (
+                  index,
+                ) {
+                  final question = quizQuestions[questionIndex];
+                  Color? tileColor;
 
-                    if (answered && index == question.answerIndex) {
-                      tileColor = Colors.green.withValues(alpha: 0.12);
-                    } else if (answered && index == selectedAnswer) {
-                      tileColor = Colors.red.withValues(alpha: 0.12);
-                    }
+                  if (answered && index == question.answerIndex) {
+                    tileColor = Colors.green.withValues(alpha: 0.12);
+                  } else if (answered && index == selectedAnswer) {
+                    tileColor = Colors.red.withValues(alpha: 0.12);
+                  }
 
-                    return Card(
-                      color: tileColor,
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        title: Text(question.options[index]),
-                        onTap: () => chooseAnswer(index),
-                      ),
-                    );
-                  },
-                ),
+                  return Card(
+                    color: tileColor,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      title: Text(question.options[index]),
+                      onTap: () => chooseAnswer(index),
+                    ),
+                  );
+                }),
                 if (answered) ...[
                   const SizedBox(height: 12),
                   Text(quizQuestions[questionIndex].explanation),
@@ -1179,4 +1144,3 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 }
-

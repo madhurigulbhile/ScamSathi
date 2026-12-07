@@ -23,7 +23,7 @@ app.use("/api/scam-messages", require("./routes/scamMessage"));
 app.use("/api/message-links", require("./routes/messageLinks"));
 
 app.get("/", (req, res) => {
-  res.json({ message: "scam_sathi backend is running!" });
+  res.json({ message: "ScamSathi backend is running!" });
 });
 
 app.get("/health", (req, res) => {
@@ -121,5 +121,5 @@ app.post("/check", async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`scam_sathi backend running at http://localhost:${PORT}`);
+  console.log(`ScamSathi backend running at http://localhost:${PORT}`);
 });
