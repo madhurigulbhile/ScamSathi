@@ -1,11 +1,10 @@
-
 const express = require("express");
 const router = express.Router();
 
-const OLLAMA_URL =
-  process.env.OLLAMA_URL || "http://127.0.0.1:11434/api/chat";
-
-const MODEL = process.env.OLLAMA_MODEL || "qwen2.5:3b";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL;
+const GEMINI_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models";
 
 const ALLOWED_PLATFORMS = ["WhatsApp", "SMS", "Email", "Other"];
 
@@ -14,10 +13,7 @@ router.post("/analyze-message", async (req, res) => {
     const { message, platform } = req.body || {};
 
     // 1. Validate input
-    if (
-      typeof message !== "string" ||
-      !message.trim()
-    ) {
+    if (typeof message !== "string" || !message.trim()) {
       return res.status(400).json({
         error: "Please enter a message to analyze.",
       });
@@ -26,6 +22,13 @@ router.post("/analyze-message", async (req, res) => {
     if (message.length > 10000) {
       return res.status(400).json({
         error: "Message is too long. Please use under 10,000 characters.",
+      });
+    }
+
+    if (!GEMINI_API_KEY || !GEMINI_MODEL) {
+      console.error("GEMINI_API_KEY or GEMINI_MODEL is missing in .env");
+      return res.status(500).json({
+        error: "AI service is not configured on the server.",
       });
     }
 
@@ -94,50 +97,58 @@ ${message.trim()}
 </message>
 `;
 
-    // 3. Send request to Ollama
-    const response = await fetch(OLLAMA_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        stream: false,
-        format: "json",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a careful scam detection assistant. Return valid JSON only.",
-          },
-          {
-            role: "user",
-            content: prompt,
-          },
-        ],
-        options: {
-          temperature: 0.1,
+    // 3. Send request to Gemini
+    const response = await fetch(
+      `${GEMINI_BASE_URL}/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY,
         },
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text: "You are a careful scam detection assistant. Return valid JSON only.",
+              },
+            ],
+          },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(60000),
+      }
+    );
 
-    // 4. Handle Ollama errors with details
+    // 4. Handle Gemini errors with details (logged on the server only)
     if (!response.ok) {
       const errorDetails = await response.text();
-
-      console.error("Ollama HTTP status:", response.status);
-      console.error("Ollama error details:", errorDetails);
-
-      throw new Error(`Ollama returned HTTP ${response.status}`);
+      console.error("Gemini HTTP status:", response.status);
+      console.error("Gemini error details:", errorDetails.slice(0, 1000));
+      throw new Error(`Gemini returned HTTP ${response.status}`);
     }
 
     // 5. Read and validate AI response
-    const ollamaData = await response.json();
-    const content = ollamaData.message?.content;
+    const data = await response.json();
 
-    if (typeof content !== "string" || !content.trim()) {
-      throw new Error("Ollama returned an empty response.");
+    if (data.promptFeedback?.blockReason) {
+      throw new Error(`Gemini blocked the prompt: ${data.promptFeedback.blockReason}`);
+    }
+
+    const parts = data.candidates?.[0]?.content?.parts;
+    const content = Array.isArray(parts)
+      ? parts
+          .filter((p) => typeof p.text === "string" && !p.thought)
+          .map((p) => p.text)
+          .join("")
+      : "";
+
+    if (!content.trim()) {
+      throw new Error("Gemini returned an empty response.");
     }
 
     let result;
@@ -145,8 +156,8 @@ ${message.trim()}
     try {
       result = JSON.parse(content);
     } catch {
-      console.error("Ollama returned invalid JSON:", content);
-      throw new Error("Ollama returned invalid JSON.");
+      console.error("Gemini returned invalid JSON:", content.slice(0, 1000));
+      throw new Error("Gemini returned invalid JSON.");
     }
 
     // 6. Normalize score and risk level
@@ -160,13 +171,7 @@ ${message.trim()}
       score >= 70 ? "High" : score >= 30 ? "Medium" : "Low";
 
     // 7. Normalize message type
-    const validMessageTypes = [
-      "WhatsApp",
-      "SMS",
-      "Email",
-      "Other",
-      "Unknown",
-    ];
+    const validMessageTypes = ["WhatsApp", "SMS", "Email", "Other", "Unknown"];
 
     const messageType = validMessageTypes.includes(result.messageType)
       ? result.messageType
@@ -177,13 +182,9 @@ ${message.trim()}
       riskLevel,
       score,
       messageType,
-      scamTypes: Array.isArray(result.scamTypes)
-        ? result.scamTypes
-        : [],
+      scamTypes: Array.isArray(result.scamTypes) ? result.scamTypes : [],
       summary: String(result.summary || "No summary available."),
-      indicators: Array.isArray(result.indicators)
-        ? result.indicators
-        : [],
+      indicators: Array.isArray(result.indicators) ? result.indicators : [],
       recommendations: Array.isArray(result.recommendations)
         ? result.recommendations
         : [],
@@ -195,10 +196,8 @@ ${message.trim()}
       console.error("Underlying error:", error.cause);
     }
 
-    console.error("Error stack:", error.stack);
-
     return res.status(500).json({
-      error: "AI analysis failed. Please check that Ollama is running.",
+      error: "AI analysis failed. Please try again in a moment.",
     });
   }
 });
