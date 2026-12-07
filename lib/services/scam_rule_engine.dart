@@ -72,9 +72,9 @@ class ScamRuleEngine {
       title: 'Threatens to block your account, card or SIM',
       explanation:
           'Threats of blocking or closing are used to scare you into clicking or calling.',
-      weight: 20,
+         weight: 20,
       patterns: [
-        _rx(r'\b(account|card|sim|number)\b.{0,40}\b(blocked|suspended|deactivated|frozen|closed)\b'),
+        _rx(r'\b(account|card|sim|number)\b.{0,40}\b(block(ed)?|suspen(ded|sion)|deactivat(ed|ion)|frozen|closed)\b'),
       ],
     ),
     _Rule(

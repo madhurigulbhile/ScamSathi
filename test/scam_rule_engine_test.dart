@@ -35,7 +35,16 @@ void main() {
     );
     expect(r.level, RiskLevel.high);
     expect(r.score, 100);
-    expect(ids(r), containsAll(['urgency', 'kyc_update', 'account_threat', 'link_shortener', 'otp_request']));
+    expect(
+      ids(r),
+      containsAll([
+        'urgency',
+        'kyc_update',
+        'account_threat',
+        'link_shortener',
+        'otp_request',
+      ]),
+    );
   });
 
   test('digital arrest threat is high risk', () {
@@ -49,6 +58,18 @@ void main() {
   test('remote access app request is high risk', () {
     final r = engine.analyze('Install AnyDesk so our executive can help you.');
     expect(ids(r), contains('remote_access_app'));
+    expect(r.level, RiskLevel.high);
+  });
+
+  test('"account block" wording is flagged as an account threat', () {
+    final r = engine.analyze(
+      'Dear customer, your KYC is pending. Share the OTP received to avoid account block.',
+    );
+    expect(
+      ids(r),
+      containsAll(['otp_request', 'kyc_update', 'account_threat']),
+    );
+    expect(r.score, 80);
     expect(r.level, RiskLevel.high);
   });
 }
