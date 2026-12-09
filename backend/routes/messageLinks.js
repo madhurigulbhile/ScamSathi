@@ -2,7 +2,7 @@
 const express = require("express");
 const router = express.Router();
 
-const URL_CHECKER_URL = "http://127.0.0.1:3000/check";
+const URL_CHECKER_URL = `http://127.0.0.1:${process.env.PORT || 3000}/check`;
 
 function extractUrls(message) {
   const matches =

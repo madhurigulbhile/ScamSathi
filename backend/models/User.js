@@ -15,6 +15,7 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    mobile: { type: String, trim: true, default: "" },
     password: {
       type: String,
       required: true,

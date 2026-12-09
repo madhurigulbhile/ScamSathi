@@ -8,6 +8,95 @@ const GEMINI_BASE_URL =
 
 const ALLOWED_PLATFORMS = ["WhatsApp", "SMS", "Email", "Other"];
 
+// Temporary problems worth retrying: rate limit and server overload.
+const RETRYABLE_STATUS = [429, 500, 502, 503, 504];
+// Wait times before attempt 2 and attempt 3.
+const RETRY_DELAYS_MS = [1500, 4000];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const SCAM_TYPE_IDS = [
+  "bank_kyc",
+  "lottery_prize",
+  "otp_theft",
+  "phishing_link",
+  "upi_qr",
+  "job_scam",
+  "investment",
+  "loan_app",
+  "delivery_courier",
+  "impersonation",
+  "threat_pressure",
+  "other",
+];
+
+// Keeps only known short ids, removes duplicates, maximum 3.
+function cleanScamTypes(value) {
+  if (!Array.isArray(value)) return [];
+  const ids = value.map((v) => {
+    const id = String(v).trim().toLowerCase();
+    return SCAM_TYPE_IDS.includes(id) ? id : "other";
+  });
+  return [...new Set(ids)].slice(0, 3);
+}
+
+// Calls Gemini and retries on temporary errors.
+// Returns the parsed JSON response, or throws an Error with a .status field.
+async function callGemini(requestBody) {
+  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(
+    GEMINI_MODEL
+  )}:generateContent`;
+
+  for (let attempt = 0; ; attempt++) {
+    let response;
+
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY,
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (networkError) {
+      // Timeout or network failure.
+      console.error(
+        `Gemini request failed (attempt ${attempt + 1}):`,
+        networkError.message
+      );
+
+      if (attempt >= RETRY_DELAYS_MS.length) {
+        throw networkError;
+      }
+
+      await sleep(RETRY_DELAYS_MS[attempt]);
+      continue;
+    }
+
+    if (response.ok) {
+      return response.json();
+    }
+
+    const errorDetails = await response.text();
+    console.error(
+      `Gemini HTTP status: ${response.status} (attempt ${attempt + 1})`
+    );
+    console.error("Gemini error details:", errorDetails.slice(0, 1000));
+
+    const retryable = RETRYABLE_STATUS.includes(response.status);
+
+    if (!retryable || attempt >= RETRY_DELAYS_MS.length) {
+      const error = new Error(`Gemini returned HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+
+    await sleep(RETRY_DELAYS_MS[attempt]);
+  }
+}
+
 router.post("/analyze-message", async (req, res) => {
   try {
     const { message, platform } = req.body || {};
@@ -38,7 +127,7 @@ router.post("/analyze-message", async (req, res) => {
 
     // 2. Prepare AI prompt
     const prompt = `
-You are ScamSathi, an AI assistant that analyzes potentially fraudulent
+You are scam_sathi, an AI assistant that analyzes potentially fraudulent
 messages for user safety.
 
 Analyze the following message for possible scams.
@@ -73,12 +162,15 @@ Important rules:
   "riskLevel": "Low, Medium, or High",
   "score": 0,
   "messageType": "WhatsApp, SMS, Email, Other, or Unknown",
-  "scamTypes": ["category"],
+  "scamTypes": ["id from the allowed list below"],
   "summary": "short explanation",
   "indicators": ["specific warning sign"],
   "recommendations": ["practical safety action"]
 }
-
+ALLOWED SCAM TYPE IDS. In scamTypes use ONLY these exact ids, maximum 3:
+bank_kyc, lottery_prize, otp_theft, phishing_link, upi_qr, job_scam,
+investment, loan_app, delivery_courier, impersonation, threat_pressure, other
+Use an empty list if no scam type applies.
 Score guide:
 0-29 = Low risk
 30-69 = Medium risk
@@ -97,46 +189,27 @@ ${message.trim()}
 </message>
 `;
 
-    // 3. Send request to Gemini
-    const response = await fetch(
-      `${GEMINI_BASE_URL}/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: "You are a careful scam detection assistant. Return valid JSON only.",
-              },
-            ],
+    // 3. Call Gemini (with retries on temporary errors)
+    const data = await callGemini({
+      systemInstruction: {
+        parts: [
+          {
+            text: "You are a careful scam detection assistant. Return valid JSON only.",
           },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
-        signal: AbortSignal.timeout(60000),
-      }
-    );
+        ],
+      },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+      },
+    });
 
-    // 4. Handle Gemini errors with details (logged on the server only)
-    if (!response.ok) {
-      const errorDetails = await response.text();
-      console.error("Gemini HTTP status:", response.status);
-      console.error("Gemini error details:", errorDetails.slice(0, 1000));
-      throw new Error(`Gemini returned HTTP ${response.status}`);
-    }
-
-    // 5. Read and validate AI response
-    const data = await response.json();
-
+    // 4. Read and validate AI response
     if (data.promptFeedback?.blockReason) {
-      throw new Error(`Gemini blocked the prompt: ${data.promptFeedback.blockReason}`);
+      throw new Error(
+        `Gemini blocked the prompt: ${data.promptFeedback.blockReason}`
+      );
     }
 
     const parts = data.candidates?.[0]?.content?.parts;
@@ -160,7 +233,7 @@ ${message.trim()}
       throw new Error("Gemini returned invalid JSON.");
     }
 
-    // 6. Normalize score and risk level
+    // 5. Normalize score and risk level
     const parsedScore = Number(result.score);
 
     const score = Number.isFinite(parsedScore)
@@ -170,19 +243,19 @@ ${message.trim()}
     const riskLevel =
       score >= 70 ? "High" : score >= 30 ? "Medium" : "Low";
 
-    // 7. Normalize message type
+    // 6. Normalize message type
     const validMessageTypes = ["WhatsApp", "SMS", "Email", "Other", "Unknown"];
 
     const messageType = validMessageTypes.includes(result.messageType)
       ? result.messageType
       : selectedPlatform;
 
-    // 8. Send consistent response to Flutter app
+    // 7. Send consistent response to Flutter app
     return res.json({
       riskLevel,
       score,
       messageType,
-      scamTypes: Array.isArray(result.scamTypes) ? result.scamTypes : [],
+            scamTypes: cleanScamTypes(result.scamTypes),
       summary: String(result.summary || "No summary available."),
       indicators: Array.isArray(result.indicators) ? result.indicators : [],
       recommendations: Array.isArray(result.recommendations)
@@ -194,6 +267,14 @@ ${message.trim()}
 
     if (error.cause) {
       console.error("Underlying error:", error.cause);
+    }
+
+    // Temporary Google problems get a clearer message.
+    if (error.status === 429 || error.status === 503) {
+      return res.status(503).json({
+        error:
+          "The AI service is busy right now. Please try again in a minute.",
+      });
     }
 
     return res.status(500).json({

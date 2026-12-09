@@ -1,9 +1,14 @@
 import 'dart:convert';
-
+import 'scam_type_labels.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:scam_sathi/config.dart';
+import 'package:scam_sathi/l10n/app_localizations.dart';
 import 'package:scam_sathi/models/risk_result.dart';
 import 'package:scam_sathi/services/scam_rule_engine.dart';
+import 'package:scam_sathi/services/combined_verdict.dart';
+import 'verdict_card.dart';
+import 'app_icons.dart';
 
 import 'scan_history_storage.dart';
 
@@ -15,10 +20,15 @@ class ScamMessageCheckerScreen extends StatefulWidget {
       _ScamMessageCheckerScreenState();
 }
 
-class _ScamMessageCheckerScreenState
-    extends State<ScamMessageCheckerScreen> {
-  final TextEditingController _messageController =
-      TextEditingController();
+class _ScamMessageCheckerScreenState extends State<ScamMessageCheckerScreen> {
+  // Look-only constants.
+  static const Color _purple = Color(0xFF5B2FD6);
+  static const Color _dark = Color(0xFF1E0A4D);
+  static const Color _lavender = Color(0xFFF1ECFF);
+  static const Color _chipLavender = Color(0xFFEDE6FF);
+  static const Color _bodyText = Color(0xFF3B2A6B);
+
+  final TextEditingController _messageController = TextEditingController();
 
   bool _isLoading = false;
   String? _error;
@@ -30,17 +40,18 @@ class _ScamMessageCheckerScreenState
   RiskResult? _ruleResult;
   final ScamRuleEngine _ruleEngine = const ScamRuleEngine();
 
+  // These values are sent to the backend, so they stay in English.
   String _selectedPlatform = 'WhatsApp';
 
-  static const String _aiApiUrl =
-      'http://localhost:3000/api/scam-messages/analyze-message';
+  static const String _aiApiUrl = '$apiBase/api/scam-messages/analyze-message';
 
   static const String _linkApiUrl =
-      'http://localhost:3000/api/message-links/check-message-links';
+      '$apiBase/api/message-links/check-message-links';
 
   // ---------------- API REQUEST ----------------
 
   Future<Map<String, dynamic>> _postJson(
+    AppLocalizations l10n,
     String url,
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 130),
@@ -60,9 +71,9 @@ class _ScamMessageCheckerScreenState
         decoded = jsonDecode(response.body);
       } catch (_) {
         return {
-          '_requestError':
-              'The server returned an invalid response '
-              '(HTTP ${response.statusCode}).',
+          '_requestError': l10n.errInvalidResponse(
+            response.statusCode.toString(),
+          ),
         };
       }
 
@@ -72,31 +83,27 @@ class _ScamMessageCheckerScreenState
         return Map<String, dynamic>.from(decoded);
       }
 
-      final errorMessage =
-          decoded is Map && decoded['error'] != null
-              ? decoded['error'].toString()
-              : 'Request failed with HTTP ${response.statusCode}.';
+      final errorMessage = decoded is Map && decoded['error'] != null
+          ? decoded['error'].toString()
+          : l10n.errRequestFailed(response.statusCode.toString());
 
       return {'_requestError': errorMessage};
     } catch (e) {
       debugPrint('API request error: $e');
 
-      return {
-        '_requestError':
-            'Could not connect to the service. Check your network, '
-            'backend server and API address.',
-      };
+      return {'_requestError': l10n.errConnect};
     }
   }
 
   // ---------------- ANALYZE MESSAGE ----------------
 
   Future<void> _analyzeMessage() async {
+    final l10n = AppLocalizations.of(context);
     final message = _messageController.text.trim();
 
     if (message.isEmpty) {
       setState(() {
-        _error = 'Please enter a message to analyze.';
+        _error = l10n.errEmptyMessage;
         _linkError = null;
         _result = null;
         _linkResult = null;
@@ -107,7 +114,7 @@ class _ScamMessageCheckerScreenState
 
     if (message.length > 10000) {
       setState(() {
-        _error = 'Message must be 10,000 characters or fewer.';
+        _error = l10n.errTooLong;
         _linkError = null;
         _result = null;
         _linkResult = null;
@@ -128,18 +135,13 @@ class _ScamMessageCheckerScreenState
     try {
       // AI analysis and link checking run together.
       final results = await Future.wait([
-        _postJson(
-          _aiApiUrl,
-          {
-            'message': message,
-            'platform': _selectedPlatform,
-          },
-        ),
-        _postJson(
-          _linkApiUrl,
-          {'message': message},
-          timeout: const Duration(seconds: 45),
-        ),
+        _postJson(l10n, _aiApiUrl, {
+          'message': message,
+          'platform': _selectedPlatform,
+        }),
+        _postJson(l10n, _linkApiUrl, {
+          'message': message,
+        }, timeout: const Duration(seconds: 45)),
       ]);
 
       final aiData = results[0];
@@ -153,20 +155,17 @@ class _ScamMessageCheckerScreenState
 
           final List<String> detectedLinks = rawLinks is List
               ? rawLinks
-                  .whereType<Map>()
-                  .map(
-                    (item) => item['url']?.toString() ?? '',
-                  )
-                  .where((url) => url.isNotEmpty)
-                  .toList()
+                    .whereType<Map>()
+                    .map((item) => item['url']?.toString() ?? '')
+                    .where((url) => url.isNotEmpty)
+                    .toList()
               : <String>[];
 
           await ScanHistoryStorage.addRecord(
             ScanRecord(
               url: '',
               status: aiData['riskLevel']?.toString() ?? 'Unknown',
-              message: aiData['summary']?.toString() ??
-                  'No summary available.',
+              message: aiData['summary']?.toString() ?? 'No summary available.',
               timestamp: DateTime.now(),
               type: 'message',
               scannedMessage: message,
@@ -205,7 +204,7 @@ class _ScamMessageCheckerScreenState
       if (!mounted) return;
 
       setState(() {
-        _error = 'An unexpected error occurred. Please try again.';
+        _error = l10n.errUnexpected;
         _isLoading = false;
       });
     }
@@ -223,6 +222,32 @@ class _ScamMessageCheckerScreenState
         return Colors.green.shade700;
       default:
         return Colors.blueGrey;
+    }
+  }
+
+  String _aiRiskLabel(AppLocalizations l10n, String risk) {
+    switch (risk.toLowerCase()) {
+      case 'high':
+        return l10n.aiRiskHigh;
+      case 'medium':
+        return l10n.aiRiskMedium;
+      case 'low':
+        return l10n.aiRiskLow;
+      default:
+        return l10n.aiRiskUnknown;
+    }
+  }
+
+  String _platformLabel(AppLocalizations l10n, String value) {
+    switch (value) {
+      case 'WhatsApp':
+        return l10n.platformWhatsApp;
+      case 'SMS':
+        return l10n.platformSms;
+      case 'Email':
+        return l10n.platformEmail;
+      default:
+        return l10n.platformOther;
     }
   }
 
@@ -252,16 +277,112 @@ class _ScamMessageCheckerScreenState
     }
   }
 
-  String _linkStatusLabel(String status) {
+  String _linkStatusLabel(AppLocalizations l10n, String status) {
     switch (status.toLowerCase()) {
       case 'listed':
-        return 'MALICIOUS URL LISTING FOUND';
+        return l10n.linkStatusListed;
       case 'not_found':
-        return 'NOT FOUND IN URLHAUS';
+        return l10n.linkStatusNotFound;
       case 'error':
-        return 'CHECK FAILED';
+        return l10n.linkStatusError;
       default:
-        return 'UNKNOWN STATUS';
+        return l10n.linkStatusUnknown;
+    }
+  }
+
+  String _linkMessage(
+    AppLocalizations l10n,
+    String status,
+    String? backendMessage,
+  ) {
+    switch (status.toLowerCase()) {
+      case 'listed':
+        return l10n.linkMsgListed;
+      case 'not_found':
+        return l10n.linkMsgNotFound;
+      default:
+        return (backendMessage == null || backendMessage.isEmpty)
+            ? l10n.linkNoDetails
+            : backendMessage;
+    }
+  }
+
+  // Rule-engine reasons are translated by their id.
+  String _signalTitle(AppLocalizations l10n, RiskSignal s) {
+    switch (s.id) {
+      case 'otp_request':
+        return l10n.sigOtpRequestTitle;
+      case 'urgency':
+        return l10n.sigUrgencyTitle;
+      case 'kyc_update':
+        return l10n.sigKycUpdateTitle;
+      case 'account_threat':
+        return l10n.sigAccountThreatTitle;
+      case 'digital_arrest':
+        return l10n.sigDigitalArrestTitle;
+      case 'upi_refund_trick':
+        return l10n.sigUpiRefundTitle;
+      case 'fake_job':
+        return l10n.sigFakeJobTitle;
+      case 'prize_lottery':
+        return l10n.sigPrizeLotteryTitle;
+      case 'courier_customs':
+        return l10n.sigCourierCustomsTitle;
+      case 'loan_offer':
+        return l10n.sigLoanOfferTitle;
+      case 'loan_harassment':
+        return l10n.sigLoanHarassmentTitle;
+      case 'upfront_fee':
+        return l10n.sigUpfrontFeeTitle;
+      case 'remote_access_app':
+        return l10n.sigRemoteAccessTitle;
+      case 'apk_file':
+        return l10n.sigApkFileTitle;
+      case 'link_shortener':
+        return l10n.sigLinkShortenerTitle;
+      case 'ip_address_link':
+        return l10n.sigIpAddressLinkTitle;
+      default:
+        return s.title;
+    }
+  }
+
+  String _signalDesc(AppLocalizations l10n, RiskSignal s) {
+    switch (s.id) {
+      case 'otp_request':
+        return l10n.sigOtpRequestDesc;
+      case 'urgency':
+        return l10n.sigUrgencyDesc;
+      case 'kyc_update':
+        return l10n.sigKycUpdateDesc;
+      case 'account_threat':
+        return l10n.sigAccountThreatDesc;
+      case 'digital_arrest':
+        return l10n.sigDigitalArrestDesc;
+      case 'upi_refund_trick':
+        return l10n.sigUpiRefundDesc;
+      case 'fake_job':
+        return l10n.sigFakeJobDesc;
+      case 'prize_lottery':
+        return l10n.sigPrizeLotteryDesc;
+      case 'courier_customs':
+        return l10n.sigCourierCustomsDesc;
+      case 'loan_offer':
+        return l10n.sigLoanOfferDesc;
+      case 'loan_harassment':
+        return l10n.sigLoanHarassmentDesc;
+      case 'upfront_fee':
+        return l10n.sigUpfrontFeeDesc;
+      case 'remote_access_app':
+        return l10n.sigRemoteAccessDesc;
+      case 'apk_file':
+        return l10n.sigApkFileDesc;
+      case 'link_shortener':
+        return l10n.sigLinkShortenerDesc;
+      case 'ip_address_link':
+        return l10n.sigIpAddressLinkDesc;
+      default:
+        return s.explanation;
     }
   }
 
@@ -270,15 +391,33 @@ class _ScamMessageCheckerScreenState
     return value.map((item) => item.toString()).toList();
   }
 
+  // ---------------- SHARED LOOK HELPERS ----------------
+
+  // White rounded card with a soft purple shadow (replaces plain Card).
+  Widget _cardShell({required Widget child}) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: _purple.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   Widget _sectionTitle(String title, IconData icon) {
     return Row(
       children: [
         const SizedBox(width: 0),
-        Icon(
-          icon,
-          color: const Color(0xFF6C3CE1),
-          size: 22,
-        ),
+        Icon(icon, color: _purple, size: 22),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -286,6 +425,7 @@ class _ScamMessageCheckerScreenState
             style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
+              color: _dark,
             ),
           ),
         ),
@@ -293,14 +433,11 @@ class _ScamMessageCheckerScreenState
     );
   }
 
-  Widget _bulletList(
-    List<String> items, {
-    bool numbered = false,
-  }) {
+  Widget _bulletList(List<String> items, {bool numbered = false}) {
     if (items.isEmpty) {
-      return const Text(
-        'No specific details returned. Continue to use caution.',
-        style: TextStyle(color: Colors.grey),
+      return Text(
+        AppLocalizations.of(context).noDetails,
+        style: const TextStyle(color: Colors.grey),
       );
     }
 
@@ -315,12 +452,12 @@ class _ScamMessageCheckerScreenState
               if (numbered)
                 CircleAvatar(
                   radius: 11,
-                  backgroundColor: const Color(0xFFEDE7F6),
+                  backgroundColor: _chipLavender,
                   child: Text(
                     '${index + 1}',
                     style: const TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF6C3CE1),
+                      color: _purple,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -340,21 +477,250 @@ class _ScamMessageCheckerScreenState
     );
   }
 
+  // Shield with a check and a magnifier, drawn with widgets (no image needed).
+  Widget _searchShield() {
+    return SizedBox(
+      width: 104,
+      height: 112,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.shield_rounded, size: 100, color: Color(0xFF7B52F0)),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 4),
+            child: Icon(Icons.check_rounded, size: 54, color: Colors.white),
+          ),
+          Positioned(
+            bottom: 0,
+            right: -4,
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: _purple, width: 3),
+              ),
+              child: const Icon(Icons.search, color: _purple, size: 24),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroCard(AppLocalizations l10n) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFF9F6FF), Color(0xFFE4D9FF)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: _purple.withValues(alpha: 0.18),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.checkerHeading,
+                  style: const TextStyle(
+                    fontSize: 27,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: _dark,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  l10n.checkerSubheading,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.35,
+                    color: _bodyText,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: 100,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: _purple,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _searchShield(),
+        ],
+      ),
+    );
+  }
+
+  Widget _alertBanner() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF4A24C4), _dark],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: _purple.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: const Row(
+        children: [
+          GlowingBulb(size: 36),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Stay Alert! Think Before You Click.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: 3),
+                Text(
+                  'Scammers often use urgency and fear to trick you.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 8),
+          SecureShield(size: 40),
+        ],
+      ),
+    );
+  }
+
+  Widget _footerNote() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white, width: 1.5),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.info, color: _purple, size: 18),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'This page helps you stay safe. Always verify before you share '
+              'personal information or click on suspicious links.',
+              style: TextStyle(fontSize: 12, color: _bodyText),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  InputDecoration _fieldDecoration({String? hint, Widget? prefix, Color? fill}) {
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: color),
+    );
+
+    return InputDecoration(
+      hintText: hint,
+      prefixIcon: prefix,
+      filled: true,
+      fillColor: fill ?? Colors.white,
+      alignLabelWithHint: true,
+      counterStyle: const TextStyle(color: _bodyText),
+      border: border(const Color(0xFFD9CCFF)),
+      enabledBorder: border(const Color(0xFFD9CCFF)),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: _purple, width: 2),
+      ),
+    );
+  }
+
+  // ---------------- COMBINED VERDICT ----------------
+
+  Widget _buildVerdict() {
+    final l10n = AppLocalizations.of(context);
+    final rule = _ruleResult!;
+
+    final dynamic rawScore = _result?['score'];
+    final int? aiScore = rawScore is num ? rawScore.toInt() : null;
+
+    final dynamic rawLinks = _linkResult?['results'];
+    final bool linkListed =
+        rawLinks is List &&
+        rawLinks.whereType<Map>().any(
+          (item) => item['status']?.toString().toLowerCase() == 'listed',
+        );
+
+    final verdict = computeVerdict(
+      rule: rule,
+      aiScore: aiScore,
+      linkListed: linkListed,
+    );
+
+    final sorted = [...rule.signals]
+      ..sort((a, b) => b.weight.compareTo(a.weight));
+
+    final reasons = <String>[
+      if (linkListed) l10n.verdictLinkListed,
+      ...sorted.take(3).map((s) => _signalTitle(l10n, s)),
+    ].take(3).toList();
+
+    if (reasons.isEmpty) {
+      reasons.addAll(_stringList(_result?['indicators']).take(2));
+    }
+
+    return VerdictCard(verdict: verdict, reasons: reasons);
+  }
+
   // ---------------- RULE CHECK RESULT ----------------
 
   Color _ruleColor(RiskLevel level) => switch (level) {
-        RiskLevel.high => Colors.red,
-        RiskLevel.medium => Colors.orange.shade800,
-        RiskLevel.low => Colors.green.shade700,
-      };
+    RiskLevel.high => Colors.red,
+    RiskLevel.medium => Colors.orange.shade800,
+    RiskLevel.low => Colors.green.shade700,
+  };
 
-  String _ruleLabel(RiskLevel level) => switch (level) {
-        RiskLevel.high => 'High',
-        RiskLevel.medium => 'Medium',
-        RiskLevel.low => 'Low',
-      };
+  String _ruleLabel(AppLocalizations l10n, RiskLevel level) => switch (level) {
+    RiskLevel.high => l10n.ruleHighRisk,
+    RiskLevel.medium => l10n.ruleMediumRisk,
+    RiskLevel.low => l10n.ruleLowRisk,
+  };
 
   Widget _buildRuleResult() {
+    final l10n = AppLocalizations.of(context);
     final rule = _ruleResult!;
     final bool noSignals = rule.signals.isEmpty;
     final Color color = noSignals ? Colors.blueGrey : _ruleColor(rule.level);
@@ -362,50 +728,65 @@ class _ScamMessageCheckerScreenState
     final IconData icon = noSignals
         ? Icons.info_outline
         : rule.level == RiskLevel.high
-            ? Icons.gpp_bad
-            : rule.level == RiskLevel.medium
-                ? Icons.warning_amber_rounded
-                : Icons.info_outline;
+        ? Icons.gpp_bad
+        : rule.level == RiskLevel.medium
+        ? Icons.warning_amber_rounded
+        : Icons.info_outline;
 
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _sectionTitle('Instant Rule Check', Icons.rule),
-            const SizedBox(height: 6),
-            const Text(
-              'Runs on your device using known scam patterns.',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
+    // Collapsed header shows the title + verdict; tap to see the details.
+    return _cardShell(
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: const Icon(Icons.bolt, color: _purple, size: 34),
+          title: Text(
+            l10n.ruleTitle,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: _dark,
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Icon(icon, size: 38, color: color),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    noSignals
-                        ? 'No known scam signals found'
-                        : '${_ruleLabel(rule.level)} risk',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: color,
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 2),
+              Text(
+                l10n.ruleSubtitle,
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(icon, size: 30, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      noSignals
+                          ? l10n.ruleNoSignals
+                          : _ruleLabel(l10n, rule.level),
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                ],
+              ),
+            ],
+          ),
+          children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Rule Score',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                Text(
+                  l10n.ruleScore,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
                   '${rule.score}/100',
@@ -420,44 +801,51 @@ class _ScamMessageCheckerScreenState
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: rule.score / 100,
-              minHeight: 9,
+              minHeight: 10,
               borderRadius: BorderRadius.circular(8),
               color: color,
-              backgroundColor: Colors.grey.shade200,
+              backgroundColor: color.withValues(alpha: 0.15),
             ),
             if (!noSignals) ...[
               const SizedBox(height: 20),
-              _sectionTitle(
-                'Why this was flagged',
-                Icons.warning_amber_rounded,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _sectionTitle(
+                  l10n.ruleWhy,
+                  Icons.warning_amber_rounded,
+                ),
               ),
               ...rule.signals.map(
                 (s) => Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.title,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        s.explanation,
-                        style: const TextStyle(color: Colors.black54),
-                      ),
-                    ],
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _signalTitle(l10n, s),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _signalDesc(l10n, s),
+                          style: const TextStyle(color: Colors.black54),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ],
             const SizedBox(height: 14),
             const Divider(),
-            const Text(
-              'This check only looks for known patterns. Scammers change '
-              'their wording, so "no signals found" does not mean a '
-              'message is safe.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                l10n.ruleDisclaimer,
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
             ),
           ],
         ),
@@ -468,6 +856,7 @@ class _ScamMessageCheckerScreenState
   // ---------------- AI RESULT ----------------
 
   Widget _buildAiResult() {
+    final l10n = AppLocalizations.of(context);
     final result = _result!;
 
     final risk = result['riskLevel']?.toString() ?? 'Unknown';
@@ -482,17 +871,13 @@ class _ScamMessageCheckerScreenState
     final indicators = _stringList(result['indicators']);
     final recommendations = _stringList(result['recommendations']);
 
-    return Card(
-      elevation: 2,
+    return _cardShell(
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _sectionTitle(
-              'AI Analysis Result',
-              Icons.auto_awesome,
-            ),
+            _sectionTitle(l10n.aiTitle, Icons.auto_awesome),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -500,9 +885,9 @@ class _ScamMessageCheckerScreenState
                   risk.toLowerCase() == 'high'
                       ? Icons.gpp_bad
                       : risk.toLowerCase() == 'medium'
-                          ? Icons.warning_amber_rounded
-                          : Icons.verified_user_outlined,
-                  size: 42,
+                      ? Icons.warning_amber_rounded
+                      : Icons.verified_user_outlined,
+                  size: 46,
                   color: color,
                 ),
                 const SizedBox(width: 12),
@@ -511,14 +896,19 @@ class _ScamMessageCheckerScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$risk Risk',
+                        _aiRiskLabel(l10n, risk),
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                           color: color,
                         ),
                       ),
-                      Text('Selected source: $_selectedPlatform'),
+                      Text(
+                        l10n.selectedSource(
+                          _platformLabel(l10n, _selectedPlatform),
+                        ),
+                        style: const TextStyle(color: _bodyText),
+                      ),
                     ],
                   ),
                 ),
@@ -528,12 +918,12 @@ class _ScamMessageCheckerScreenState
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Risk Score',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                Text(
+                  l10n.aiRiskScore,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  score == null ? 'N/A' : '$score/100',
+                  score == null ? l10n.notAvailable : '$score/100',
                   style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.bold,
@@ -545,24 +935,25 @@ class _ScamMessageCheckerScreenState
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: scoreValue / 100,
-              minHeight: 9,
+              minHeight: 10,
               borderRadius: BorderRadius.circular(8),
               color: color,
-              backgroundColor: Colors.grey.shade200,
+              backgroundColor: color.withValues(alpha: 0.15),
             ),
-            const SizedBox(height: 20),
-            _sectionTitle(
-              'AI Summary',
-              Icons.description_outlined,
+            const Padding(
+              padding: EdgeInsets.only(top: 18),
+              child: Divider(height: 1),
             ),
+            const SizedBox(height: 16),
+            _sectionTitle(l10n.aiSummary, Icons.description_outlined),
             const SizedBox(height: 8),
-            Text('${result['summary'] ?? 'No summary available.'}'),
+            Text(
+              '${result['summary'] ?? l10n.noSummary}',
+              style: const TextStyle(height: 1.35),
+            ),
             if (scamTypes.isNotEmpty) ...[
               const SizedBox(height: 20),
-              _sectionTitle(
-                'Possible Scam Categories',
-                Icons.category_outlined,
-              ),
+              _sectionTitle(l10n.aiCategories, Icons.category_outlined),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -572,41 +963,35 @@ class _ScamMessageCheckerScreenState
                     avatar: const Icon(
                       Icons.flag_outlined,
                       size: 17,
+                      color: _purple,
                     ),
-                    label: Text(type),
-                    backgroundColor: const Color(0xFFEDE7F6),
+                    label: Text(scamTypeLabel(l10n, type)),
+                    backgroundColor: _chipLavender,
+                    side: const BorderSide(color: Color(0xFFD9CCFF)),
+                    shape: const StadiumBorder(),
                   );
                 }).toList(),
               ),
             ],
             const SizedBox(height: 22),
-            _sectionTitle(
-              'Warning Signs',
-              Icons.warning_amber_rounded,
-            ),
+            _sectionTitle(l10n.aiWarningSigns, Icons.warning_amber_rounded),
             _bulletList(indicators),
             const SizedBox(height: 22),
             _sectionTitle(
-              'Safety Recommendations',
+              l10n.aiRecommendations,
               Icons.health_and_safety_outlined,
             ),
             _bulletList(recommendations, numbered: true),
             const SizedBox(height: 12),
             const Divider(),
-            const Row(
+            Row(
               children: [
-                Icon(
-                  Icons.check_circle_outline,
-                  color: Colors.green,
-                ),
-                SizedBox(width: 8),
+                const Icon(Icons.check_circle_outline, color: Colors.green),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Successful AI scans are saved to Scan History.',
-                    style: TextStyle(
-                      color: Colors.green,
-                      fontSize: 12,
-                    ),
+                    l10n.aiSavedNote,
+                    style: const TextStyle(color: Colors.green, fontSize: 12),
                   ),
                 ),
               ],
@@ -620,6 +1005,7 @@ class _ScamMessageCheckerScreenState
   // ---------------- LINK RESULTS ----------------
 
   Widget _buildLinkResults() {
+    final l10n = AppLocalizations.of(context);
     final data = _linkResult!;
     final dynamic rawResults = data['results'];
 
@@ -631,37 +1017,32 @@ class _ScamMessageCheckerScreenState
         ? (data['totalLinks'] as num).toInt()
         : links.length;
 
-    return Card(
-      elevation: 2,
+    return _cardShell(
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _sectionTitle(
-              'Smart Link Detection',
-              Icons.travel_explore,
-            ),
+            _sectionTitle(l10n.linkTitle, Icons.travel_explore),
             const SizedBox(height: 8),
             Text(
               totalLinks == 0
-                  ? 'No recognizable links found in this message.'
-                  : '$totalLinks link(s) detected',
+                  ? l10n.linkNone
+                  : l10n.linkCount(totalLinks.toString()),
               style: const TextStyle(color: Colors.grey),
             ),
             if (links.isEmpty && totalLinks == 0) ...[
               const SizedBox(height: 12),
-              const Text(
-                'The message did not contain a link that this checker '
-                'could recognize. This does not mean the message itself '
-                'is safe.',
-              ),
+              Text(l10n.linkNoneDetail),
             ],
             ...links.map((item) {
-              final url = item['url']?.toString() ?? 'Unknown URL';
+              final url = item['url']?.toString() ?? l10n.linkUnknownUrl;
               final status = item['status']?.toString() ?? 'unknown';
-              final message =
-                  item['message']?.toString() ?? 'No details available.';
+              final message = _linkMessage(
+                l10n,
+                status,
+                item['message']?.toString(),
+              );
               final color = _linkColor(status);
               final urlStatus = item['urlStatus']?.toString();
               final reference = item['reference']?.toString();
@@ -671,8 +1052,9 @@ class _ScamMessageCheckerScreenState
                 margin: const EdgeInsets.only(top: 14),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(12),
+                  color: _lavender,
+                  border: Border.all(color: const Color(0xFFD9CCFF)),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -680,25 +1062,19 @@ class _ScamMessageCheckerScreenState
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          _linkIcon(status),
-                          color: color,
-                          size: 25,
-                        ),
+                        Icon(_linkIcon(status), color: color, size: 25),
                         const SizedBox(width: 9),
                         Expanded(
                           child: SelectableText(
                             url,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _linkStatusLabel(status),
+                      _linkStatusLabel(l10n, status),
                       style: TextStyle(
                         color: color,
                         fontWeight: FontWeight.bold,
@@ -709,12 +1085,12 @@ class _ScamMessageCheckerScreenState
                     Text(message),
                     if (urlStatus != null) ...[
                       const SizedBox(height: 6),
-                      Text('URL status: $urlStatus'),
+                      Text(l10n.linkUrlStatus(urlStatus)),
                     ],
                     if (reference != null) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'URLhaus reference: $reference',
+                        l10n.linkReference(reference),
                         style: const TextStyle(fontSize: 12),
                       ),
                     ],
@@ -726,20 +1102,15 @@ class _ScamMessageCheckerScreenState
                 (data['skippedLinks'] as num) > 0) ...[
               const SizedBox(height: 12),
               Text(
-                '${data['skippedLinks']} additional link(s) were not checked.',
+                l10n.linkSkipped(data['skippedLinks'].toString()),
                 style: const TextStyle(color: Colors.orange),
               ),
             ],
             const SizedBox(height: 18),
             const Divider(),
-            const Text(
-              'Important: “Not found in URLhaus” does not mean a link '
-              'is safe. Newly created or unreported malicious links may '
-              'not be listed. Do not open suspicious links.',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey,
-              ),
+            Text(
+              l10n.linkDisclaimer,
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
         ),
@@ -759,181 +1130,287 @@ class _ScamMessageCheckerScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ScamSathi AI Checker'),
-        backgroundColor: const Color(0xFF6C3CE1),
+        title: Text(
+          l10n.checkerTitle,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: _dark,
         foregroundColor: Colors.white,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          const Icon(
-            Icons.shield_outlined,
-            size: 56,
-            color: Color(0xFF6C3CE1),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Smart Scam Detection',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [_dark, _purple],
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Analyze suspicious messages and check their links '
-            'using AI and URLhaus.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey),
+        ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 14),
+            child: SecureShield(size: 24),
           ),
-          const SizedBox(height: 24),
-          const Text(
-            'Where did you receive this message?',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            initialValue: _selectedPlatform,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(
-                Icons.forum_outlined,
-                color: Color(0xFF6C3CE1),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            items: const [
-              DropdownMenuItem(
-                value: 'WhatsApp',
-                child: Text('WhatsApp Message'),
-              ),
-              DropdownMenuItem(
-                value: 'SMS',
-                child: Text('SMS / Text Message'),
-              ),
-              DropdownMenuItem(
-                value: 'Email',
-                child: Text('Email'),
-              ),
-              DropdownMenuItem(
-                value: 'Other',
-                child: Text('Other'),
-              ),
-            ],
-            onChanged: _isLoading
-                ? null
-                : (value) {
-                    if (value != null) {
-                      setState(() {
-                        _selectedPlatform = value;
-                      });
-                    }
-                  },
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Paste your message',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _messageController,
-            maxLines: 7,
-            maxLength: 10000,
-            decoration: InputDecoration(
-              hintText: 'Paste suspicious SMS, WhatsApp or email text...',
-              alignLabelWithHint: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton.icon(
-              onPressed: _isLoading ? null : _analyzeMessage,
-              icon: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.security),
-              label: Text(
-                _isLoading
-                    ? 'Analyzing message and links...'
-                    : 'Analyze Message & Links',
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF6C3CE1),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-          if (_isLoading) ...[
-            const SizedBox(height: 14),
-            const LinearProgressIndicator(),
-            const SizedBox(height: 8),
-            const Text(
-              'AI analysis and URL checks are running. This may take '
-              'a little time.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 18),
-            Card(
-              color: Colors.red.shade50,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  'AI analysis: $_error',
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ),
-            ),
-          ],
-          if (_linkError != null) ...[
-            const SizedBox(height: 12),
-            Card(
-              color: Colors.orange.shade50,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  'Link check: $_linkError',
-                  style: TextStyle(color: Colors.orange.shade900),
-                ),
-              ),
-            ),
-          ],
-          if (_ruleResult != null) ...[
-            const SizedBox(height: 22),
-            _buildRuleResult(),
-          ],
-          if (_result != null) ...[
-            const SizedBox(height: 22),
-            _buildAiResult(),
-          ],
-          if (_linkResult != null) ...[
-            const SizedBox(height: 16),
-            _buildLinkResults(),
-          ],
         ],
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFFF1ECFF), Color(0xFFE2D7FF)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _heroCard(l10n),
+                const SizedBox(height: 16),
+                _cardShell(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: _purple,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.chat_bubble,
+                                color: Colors.white,
+                                size: 19,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                l10n.checkerWhereReceived,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: _dark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedPlatform,
+                          decoration: _fieldDecoration(
+                            prefix: const Icon(
+                              Icons.forum_outlined,
+                              color: _purple,
+                            ),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'WhatsApp',
+                              child: Text(l10n.platformWhatsApp),
+                            ),
+                            DropdownMenuItem(
+                              value: 'SMS',
+                              child: Text(l10n.platformSms),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Email',
+                              child: Text(l10n.platformEmail),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Other',
+                              child: Text(l10n.platformOther),
+                            ),
+                          ],
+                          onChanged: _isLoading
+                              ? null
+                              : (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      _selectedPlatform = value;
+                                    });
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.edit_note,
+                              color: _purple,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.checkerPasteLabel,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: _dark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _messageController,
+                          maxLines: 7,
+                          maxLength: 10000,
+                          decoration: _fieldDecoration(
+                            hint: l10n.checkerPasteHint,
+                            fill: _lavender,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF7B52F0), _dark],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                            ),
+                            borderRadius: BorderRadius.circular(28),
+                            boxShadow: [
+                              BoxShadow(
+                                color: _purple.withValues(alpha: 0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: SizedBox(
+                            height: 54,
+                            child: ElevatedButton(
+                              onPressed: _isLoading ? null : _analyzeMessage,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                disabledBackgroundColor: Colors.transparent,
+                                foregroundColor: Colors.white,
+                                disabledForegroundColor: Colors.white70,
+                                shadowColor: Colors.transparent,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(Icons.search),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      _isLoading
+                                          ? l10n.analyzingButton
+                                          : l10n.analyzeButton,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Icon(Icons.arrow_forward),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_isLoading) ...[
+                          const SizedBox(height: 14),
+                          const LinearProgressIndicator(
+                            color: _purple,
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: Text(
+                              l10n.analyzingNote,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.grey,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    color: Colors.red.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        l10n.errAiPrefix(_error!),
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_linkError != null) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    color: Colors.orange.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        l10n.errLinkPrefix(_linkError!),
+                        style: TextStyle(color: Colors.orange.shade900),
+                      ),
+                    ),
+                  ),
+                ],
+                if (!_isLoading && _ruleResult != null) ...[
+                  const SizedBox(height: 16),
+                  _buildVerdict(),
+                ],
+                if (_ruleResult != null) ...[
+                  const SizedBox(height: 16),
+                  _buildRuleResult(),
+                ],
+                if (_result != null) ...[
+                  const SizedBox(height: 16),
+                  _buildAiResult(),
+                ],
+                if (_linkResult != null) ...[
+                  const SizedBox(height: 16),
+                  _buildLinkResults(),
+                ],
+                const SizedBox(height: 16),
+                _alertBanner(),
+                const SizedBox(height: 12),
+                _footerNote(),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,24 +1,41 @@
 
 require("dotenv").config();
+const dns = require("node:dns");
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
-mongoose
-  .connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
-  .then(() => console.log("MongoDB connected successfully!"))
- 
- .catch((error) => {
+async function start() {
+  try {
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 15000,
+      family: 4, // avoids IPv6 timeouts on some Windows networks
+    });
+    console.log("MongoDB connected successfully!");
+
+    app.listen(PORT, () => {
+      console.log(`ScamSathi backend running at http://localhost:${PORT}`);
+    });
+  } catch (error) {
     console.error("MongoDB connection failed:", error.message);
-  });
+    process.exit(1);
+  }
+}
+
+start();
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000; 
+app.set("trust proxy", 1);               
 
 app.use(cors());
-app.use(express.json());
+
+app.use(express.json({ limit: "8mb" }));
 
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api", require("./routes/scanHistory"));
+app.use("/api/reports", require("./routes/reports"));
+app.use("/api/scam-image", require("./routes/scamImage"));
 app.use("/api/scam-messages", require("./routes/scamMessage"));
 app.use("/api/message-links", require("./routes/messageLinks"));
 
