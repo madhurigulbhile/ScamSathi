@@ -10,7 +10,7 @@
 
 ScamSathi is a mobile and web app that helps people in India spot scams before they lose money. Paste a suspicious message or link, upload a screenshot, or scan a QR code, and the app shows how risky it is, explains why, and tells you what to do next. It works in **English, Hindi and Marathi**.
 
-**[Try the live web app](https://ephemeral-zuccutto-5dc67b.netlify.app)** | **[Download the Android APK](https://github.com/madhurigulbhile/scam_sathi/releases/latest/download/app-release.apk)**
+**[Try the live web app](https://ephemeral-zuccutto-5dc67b.netlify.app)** | **[Download the Android APK](https://github.com/madhurigulbhile/scam_sathi/build\app\outputs\flutter-apk\app-release.apk)**
 
 ---
 
