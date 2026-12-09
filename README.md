@@ -10,7 +10,7 @@
 
 ScamSathi is a mobile and web app that helps people in India spot scams before they lose money. Paste a suspicious message or link, upload a screenshot, or scan a QR code, and the app shows how risky it is, explains why, and tells you what to do next. It works in **English, Hindi and Marathi**.
 
-**[Try the live web app](https://ephemeral-zuccutto-5dc67b.netlify.app)** | **[Download the Android APK](https://YOUR-APK-LINK)**
+**[Try the live web app](https://ephemeral-zuccutto-5dc67b.netlify.app)** | **[Download the Android APK](https://github.com/madhurigulbhile/scam_sathi/releases/latest/download/app-release.apk)**
 
 ---
 
@@ -35,8 +35,6 @@ Fake KYC messages, UPI "collect" requests, fake job offers, parcel and "digital 
 | **Multi-language** | English, Hindi and Marathi. |
 
 ## Screenshots
-
-> Add your screenshots to the `screenshots/` folder using the file names below.
 
 | Home | Message Checker | Screenshot Scanner |
 | :---: | :---: | :---: |
@@ -120,10 +118,19 @@ scam_sathi/
 - A [MongoDB Atlas](https://www.mongodb.com/atlas) cluster
 - A [Gemini API key](https://aistudio.google.com/)
 
+
+### Install on Android
+
+1. Download the APK on your Android phone using the link above.
+2. Open the downloaded file.
+3. If asked, allow **Install unknown apps** for your browser or file manager.
+4. Tap **Install**. If Google Play Protect shows a warning, choose **Install anyway**.
+
+The APK works on Android only.
 ### 1. Clone the project
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/scam_sathi.git
+git clone https://github.com/madhurigulbhile/scam_sathi.git
 cd scam_sathi
 ```
 
@@ -217,4 +224,4 @@ If you have lost money to online fraud in India, call **1930** and report at **[
 ## Author
 
 **YOUR NAME**
-GitHub: [@YOUR_USERNAME](https://github.com/madhurigulbhile) | LinkedIn: [your profile](https://www.linkedin.com/in/madhuri-gulbhile-964436373/)
+GitHub: [Madhuri Gulbhile ](https://github.com/madhurigulbhile) | LinkedIn: [madhuri-gulbhile](https://www.linkedin.com/in/madhuri-gulbhile-964436373/)
